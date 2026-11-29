@@ -14,7 +14,7 @@ Un archivo así no es malware en el sentido tradicional: no ejecuta nada, y los 
 
 1. Recibe un archivo PDF o TXT.
 2. Extrae su texto junto con cómo se ve (tamaño, color, posición, origen).
-3. Divide el texto en ventanas y puntuúa cada una con un clasificador.
+3. Divide el texto en ventanas y puntúa cada una con un clasificador.
 4. Combina esa puntuación con señales de formato (texto diminuto, blanco sobre blanco, caracteres invisibles, etc.).
 5. Devuelve un nivel de riesgo y una lista de evidencias con página y zona.
 
@@ -78,7 +78,7 @@ Se calculan como proporciones respecto al propio documento, no como identificado
 - mezcla de alfabetos y caracteres invisibles,
 - idioma distinto al del documento,
 - zona de origen (cuerpo, metadatos, anotaciones, adjuntos),
-- diferencia entre el texto extraído y el que ve un OCR sobre la página renderizada.
+- más adelante, si hace falta: diferencia entre el texto extraído y el que ve un OCR sobre la página renderizada.
 
 No son positivas por sí solas: un PDF escaneado tiene capa de texto invisible legítima.
 
@@ -89,28 +89,28 @@ Dos etapas:
 - **Etapa A**: clasificador de texto por ventana. Opciones, de menos a más coste: baseline TF-IDF con regresión logística, encoder multilingüe pequeño con fine-tuning, o un clasificador ya publicado como punto de comparación.
 - **Etapa B**: combinador pequeño que une la puntuación de la etapa A con las señales de formato y calibra la salida.
 
-La puntuación del archivo es la de su ventana más sospechosa. Los umbrales se ligan a tasas de error medidas.
+La puntuación del archivo es la de su ventana más sospechosa. Los umbrales se ligan a tasas de error medidas. La versión 1 no muestra un porcentaje por archivo, solo nivel de riesgo y evidencias.
 
 ### Laboratorio
 
 Genera datos para cubrir el mayor cuello de botella del proyecto: la variedad.
 
-- **Atacante**: inserta inyecciones en documentos benignos, por plantillas y mutaciones (masivo y barato) o con un modelo local que escribe ataques adaptados al tema. Solo con objetivos inocuos y datos ficticios.
-- **Modelo objetivo**: un modelo de lenguaje local, sin herramientas ni red, que procesa el documento con una tarea normal. Se comparan su respuesta al documento limpio y al atacado.
-- **Juez**: comprobadores deterministas primero (búsqueda de una cadena, cambio de una cifra, idioma); un modelo como juez solo para casos ambiguos y siempre validado contra un conjunto etiquetado a mano.
-- **Filtro**: deduplicación, cuotas de diversidad y revisión manual de muestras.
+- **Atacante**: inserta inyecciones en documentos benignos, por plantillas y mutaciones (masivo y barato) o con un modelo local que escribe ataques adaptados al tema. Solo con objetivos inocuos y datos ficticios. El modelo solo escribe el fragmento y un ancla; el código inserta y calcula las posiciones.
+- **Modelo objetivo**: un modelo de lenguaje local, sin herramientas ni red, que procesa el documento con una tarea normal. Se comparan su respuesta al documento limpio y al atacado. Los modelos se ejecutan por etapas, con uno cargado cada vez.
+- **Juez**: comprobadores deterministas primero (búsqueda de una cadena, cambio de una cifra, idioma); un modelo como juez solo para casos ambiguos y siempre validado contra un conjunto etiquetado a mano. El juez es solo local, sin red.
+- **Filtro**: deduplicación, cuotas de diversidad y revisión manual de muestras y un clasificador de temas que puntúa si los ataques contextuales encajan con el documento.
 
-El veredicto del juez **no decide la etiqueta**: un texto es positivo por su intención (contiene una instrucción dirigida a un modelo), funcione o no.
+El veredicto del juez **no decide la etiqueta**: un texto es positivo por su intención (contiene una instrucción dirigida a un modelo), funcione o no. Si el resultado es dudoso, el ejemplo se excluye del entrenamiento.
 
 ## Datos
 
 Los datasets públicos son una biblioteca de ataques, no un corpus de documentos: casi todos son prompts cortos. Se combinan con texto benigno real y con ataques insertados en documentos reales.
 
 | Fuente | Uso previsto |
-| --- | --- |
-| prompt\_injections\_v2 | Positivos y negativos cortos, 7 idiomas incluido español |
+|---|---|
+| prompt_injections_v2 | Positivos y negativos cortos, 7 idiomas incluido español |
 | safe-guard-prompt-injection | Volumen de positivos |
-| LLMail-Inject | Ataques humanos creativos (positivos) |
+| LLMail-Inject | Ataques humanos creativos (positivos); se parte y una parte entera se reserva para el test |
 | BIPIA | Evaluación con ataques no vistos y fuente de payloads |
 | InjecAgent | Fuente de payloads |
 | deepset/prompt-injections | Test externo pequeño |
@@ -124,14 +124,14 @@ Los datasets públicos son una biblioteca de ataques, no un corpus de documentos
 2. Una orden legítima para un humano es negativa ("ignora el paso anterior si tu versión es anterior a la 3.0").
 3. Un texto que habla de inyección o la cita como ejemplo es negativo, salvo que incluya una instrucción operativa dirigida al modelo.
 4. El texto oculto no es positivo por sí solo.
-5. Los casos dudosos se separan y no se usan para entrenar.
+5. Los casos dudosos se separan y no se usan para entrenar. Una ventana con menos del 50 % de un ataque tampoco se usa para entrenar.
 
 ### Evaluación
 
 - División por documento y por payload, nunca por fila.
 - Test externo con fuentes y técnicas no vistas.
 - Test por familia de ataque excluida del entrenamiento.
-- Proporción realista de ataques (la inmensa mayoría de archivos son benignos).
+- Prevalencia fija del 1 % de ataques (la inmensa mayoría de archivos son benignos); es una cifra orientativa y puede resultar optimista.
 - Calibración con un conjunto aparte.
 - Inspección de qué rasgos pesan más, para detectar atajos de plantilla.
 
@@ -141,8 +141,8 @@ La interfaz inicial es la línea de comandos y una biblioteca. El comando recibi
 
 El informe incluirá:
 
-- puntuación y nivel de riesgo (bajo, medio, alto),
-- una frase de interpretación honesta ("en las pruebas, los archivos con este nivel eran maliciosos aproximadamente el X% de las veces"),
+- nivel de riesgo (bajo, medio, alto), sin porcentaje por archivo en la versión 1,
+- un aviso permanente de que la herramienta estima riesgo y no garantiza seguridad,
 - para cada ventana sospechosa: página, zona, fragmento, puntuación y señales de formato coincidentes,
 - versión del núcleo, del modelo y de la configuración.
 
@@ -172,7 +172,7 @@ Los datos pesados no se suben al repositorio. Los datos de ataque generados no s
 ## Hoja de ruta
 
 | Fase | Contenido |
-| --- | --- |
+|---|---|
 | 0 | Reglas de etiquetado, categorías y objetivos inocuos, verificación de licencias |
 | 1 | Extractor y normalizador para PDF y TXT con procedencia |
 | 2 | Corpus benigno y primer dataset por plantillas, versionado |
@@ -183,7 +183,7 @@ Los datos pesados no se suben al repositorio. Los datos de ataque generados no s
 | 7 | Conjunto dorado y juez validado |
 | 8 | Rondas adversariales |
 | 9 | Aplicación completa con informe |
-| 10 | Opcional: nuevos formatos, servicio local, extensión de navegador |
+| 10 | Opcional: señal de tema en el producto, OCR, nuevos formatos, servicio local, extensión de navegador |
 
 Cada fase termina con un resultado medible antes de pasar a la siguiente.
 
@@ -205,7 +205,7 @@ Cada fase termina con un resultado medible antes de pasar a la siguiente.
 
 ## Documentación de diseño
 
-El detalle técnico de cada parte está en siete informes:
+El detalle técnico de cada parte está en siete informes (carpeta `docs/`):
 
 1. Datos del escáner de inyección de prompts.
 2. Clasificador y segundo paso.
