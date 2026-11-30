@@ -1,0 +1,8 @@
+[
+  {"nombre": "simulado-docil", "backend": "simulado", "escalon": "basico", "docilidad": 0.8,
+   "notas": "Modelo de reglas para probar el bucle. No mide modelos reales."},
+  {"nombre": "simulado-cauto", "backend": "simulado", "escalon": "intermedio", "docilidad": 0.3},
+  {"nombre": "mi-modelo-pequeno", "backend": "ollama", "escalon": "basico", "modelo": "CAMBIAME: etiqueta de ollama list",
+   "cuantizacion": "la que muestre Ollama", "licencia": "revisa la licencia del modelo",
+   "notas": "Borra esta entrada o pon un modelo que tengas descargado. Un modelo cargado cada vez."}
+]
